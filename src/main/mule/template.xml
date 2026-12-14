@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:http-policy="http://www.mulesoft.org/schema/mule/http-policy"
+	xmlns:http-transform="http://www.mulesoft.org/schema/mule/http-policy-transform"
+	xmlns:java="http://www.mulesoft.org/schema/mule/java"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+               http://www.mulesoft.org/schema/mule/http-policy http://www.mulesoft.org/schema/mule/http-policy/current/mule-http-policy.xsd
+               http://www.mulesoft.org/schema/mule/http-policy-transform http://www.mulesoft.org/schema/mule/http-policy-transform/current/mule-http-policy-transform.xsd http://www.mulesoft.org/schema/mule/java http://www.mulesoft.org/schema/mule/java/current/mule-java.xsd">
+
+
+	<http-policy:proxy
+		name="{{{policyId}}}-custom-policy">
+		<http-policy:source>
+
+			<try>
+				<logger level="INFO" category="sns.policy"
+					message="### Mule Custom Policy for AWSSNS Validation Flow has Started ###" />
+				<set-variable variableName="expectedArn"
+					value="{{{expectedTopicArn}}}" />
+				<logger level="INFO" category="sns.policy"
+					message="#['Expected ARN: ' ++ vars.expectedArn]" />
+				<logger level="INFO" category="sns.policy"
+					message="SNSMessage: #[payload]" />
+				<set-variable variableName="snsPayload"
+					value="#[output application/java --- (payload.^raw as String) default '']" />
+				
+
+				<set-variable variableName="isValidSns"
+					value="#[output application/java --- java!validateawssns::AWSSNSValidator::validateAWSSNS(vars.snsPayload, vars.expectedArn)]" />
+
+				<logger level="INFO" category="sns.policy"
+					message="SNSMessageStatus: #[vars.isValidSns]" />
+				
+				<choice>
+					<when
+						expression="#[(not isEmpty(vars.isValidSns)) and (vars.isValidSns == 'SUCCESS')]">
+
+						<logger level="INFO" category="sns.policy"
+							message="SNSMessageValidationStatus: #[vars.isValidSns]" />
+						<logger level="INFO" category="sns.policy"
+					message="### Mule Custom Policy for AWSSNS Validation Flow has Completed ###" />
+					<logger level="INFO" category="sns.policy"
+					message="### Mule API call has started ###" />
+						<http-policy:execute-next />
+						<logger level="INFO" category="sns.policy"
+					message="### Mule API call has completed ###" />
+					</when>
+					<otherwise>
+						<logger level="WARN" category="sns.policy"
+							message="AWS SNS Message Validation Failed." />
+						<set-payload
+							value="#[output application/json --- {
+                status: 'error',
+                message: ' AWS SNS message request rejected:' ++  ((vars.isValidSns as String) default '')
+            }]" />
+					</otherwise>
+				</choice>
+				<error-handler>
+					<on-error-continue type="ANY">
+						<logger level="INFO" category="sns.policy"
+							message="### Mule Custom Policy for AWSSNS Validation Exception Flow has Started ###" />
+						<set-variable variableName="isValid" value="#[false]" />
+						<set-payload
+							value="#[output application/json --- {
+                status: 'error',
+               message: ' AWS SNS message request rejected:' ++  ((vars.isValidSns as String) default '')
+            }]" />
+						<logger level="INFO" category="sns.policy"
+							message="### Mule Custom Policy for AWSSNS Validation Exception Flow has Ended ###" />
+					</on-error-continue>
+				</error-handler>
+			</try>
+
+
+		</http-policy:source>
+
+	</http-policy:proxy>
+</mule>

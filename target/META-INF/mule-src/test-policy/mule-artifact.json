@@ -1,0 +1,5 @@
+{
+  "minMuleVersion": "4.1.1",
+  "javaSpecificationVersions": [
+    "17"]
+}
